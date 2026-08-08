@@ -1,0 +1,108 @@
+# 韭菜收割机 - Binance 现代版配置
+# 运行模式: paper (纸面交易, 默认) | live (实盘, 需要 BINANCE_API_KEY / BINANCE_API_SECRET)
+# 运行: mvn spring-boot:run -Dspring-boot.run.profiles=paper
+spring:
+  application:
+    name: binance-leeks-reaper
+
+reaper:
+  mode: paper
+
+  # 交易对 (现货): SNDKBUSDT
+  # 下单量参数全部为账户 quote 资产的比例，按当前价格自动换算 base 数量，
+  # 与账户规模解耦——initial-quote 配 100 或 100000 都适用同一套比例
+  symbol: SNDKBUSDT
+
+  tick:
+    # 策略 tick 最小间隔 (原版 280ms)
+    interval-ms: 280
+    # 价格序列长度 (原版 15)
+    price-window: 15
+
+  # 手续费 (Binance 现货基础费率 0.1%/0.1%, BNB 折扣 0.075% 请自行修改)
+  fees:
+    maker: 0.001
+    taker: 0.001
+
+  trend:
+    # 突破阈值 (原版 0.00005 远低于手续费, 默认 0.3% 覆盖往返成本 0.2%)
+    burst-threshold-pct: 0.003
+    # 最小下单量 = 账户 quote 的 1% (10000 USDT 账户 -> 100 USDT ≈ 0.08 SNDKB)
+    min-trade-quote-ratio: 0.01
+    # 距上次交易最少 tick 数 (原版 numTick > 2)
+    min-ticks-between-trades: 3
+    # 买入用 free quote 的比例 (原版 0.99)
+    buy-notional-ratio: 0.99
+    # 手续费守卫: 要求 burst >= (taker+maker)*该倍数, 否则不开仓
+    fee-guard-multiplier: 1.2
+    # 成交量阻尼阈值（quote 单位/ tick, 行情属性与账户规模无关; 原版 10 BTC/tick ≈ 30000 USDT）
+    volume-threshold-quote: 30000
+
+  balance:
+    # 目标仓位 (base 市值 / 总资产, 原版 50%)
+    target: 0.5
+    # 死区: p < target-deadband 或 p > target+deadband 才触发 (原版 0.48/0.52)
+    deadband: 0.02
+    # 平衡小单 = 账户 quote 的 6% (原版 0.01 BTC ≈ 650 USDT @10000 账户)
+    order-size-quote-ratio: 0.06
+    # 档位数 (原版 3)
+    levels: 3
+    # 档位价差 quote (原版 0.01 USDT, SNDKB tickSize 0.01)
+    level-step-quote: 0.01
+    # 挂单保持时间后全部撤单 (原版 400ms)
+    hold-ms: 400
+
+  order:
+    # 趋势单挂单保持时间后撤单 (原版 200ms)
+    hold-ms: 200
+    # 每轮衰减系数 (原版 0.98)
+    decay: 0.98
+    # 每轮固定扣除量 = 账户 quote 的 0.05% (原版 0.0001 BTC ≈ 6.5 USDT @10000 账户)
+    round-penalty-quote-ratio: 0.0005
+    # 价格背离衰减: 每背离 0.1 quote 衰减系数 (原版 0.99 / 0.1 CNY)
+    adverse-decay: 0.99
+    adverse-step-quote: 0.1
+    # 报价权重: 买价 = 买1*skew + 卖1*(1-skew) + offset (原版 0.618/+0.01)
+    quote-skew: 0.618
+    quote-offset-quote: 0.01
+
+  risk:
+    # 单 tick 最大下单量 = 账户 quote 的 60% (原版 0.1 BTC ≈ 6500 USDT @10000 账户)
+    max-trade-quote-ratio: 0.6
+    # 净值回撤熔断 (超过则停止交易)
+    max-drawdown-pct: 0.15
+    # 最小价差守卫 (价差/中价 < 该值则不开仓)
+    min-spread-pct: 0.0001
+    # 趋势开仓后最大仓位漂移 (50% +/- x)
+    max-position-drift: 0.05
+
+  sweeper:
+    # 旧订单清扫周期
+    interval-ms: 60000
+    # 超过该年龄的订单将被撤销
+    order-age-ms: 10000
+
+  # 回放模式（mode: replay 时生效）：历史 aggTrades 快进重放
+  replay:
+    # 回放窗口（小时），取最近 N 小时
+    hours: 6
+    # 时间加速倍数：按成交真实间隔 / timeScale 喂送
+    # 100x 下 6 小时行情约 3.6 分钟播完，策略 tick 看到的行情演变与真实市场成比例
+    time-scale: 100
+    # 合成盘口价差（历史数据无盘口，以成交价 ± spread 构造），0.02%
+    spread-pct: 0.0002
+    # 可选：指定回放起点（epoch ms），默认 now - hours
+    # start-time-ms:
+
+  account:
+    # 实盘 API key (只经环境变量注入, 不要写进仓库)
+    api-key: ${BINANCE_API_KEY:}
+    api-secret: ${BINANCE_API_SECRET:}
+    # 纸面模式初始资产：只配 quote，base 数量按当前价格与 target 自动推导
+    # （例: 10000 USDT 或 100 USDT 均可，比例参数自动适配）
+    paper:
+      initial-quote: 10000
+
+logging:
+  level:
+    com.reaper: INFO

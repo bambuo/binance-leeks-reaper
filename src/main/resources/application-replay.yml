@@ -1,0 +1,10 @@
+# 回放模式：拉取最近 24 小时 BTCUSDT 历史成交，按真实时间间隔 200x 快进重放。
+# tick 300ms：5-tick 突破窗口 ≈ 5 分钟真实行情，24h 内必有 0.3% 波动段触发趋势。
+# 运行: mvn spring-boot:run -Dspring-boot.run.profiles=replay
+reaper:
+  mode: replay
+  tick:
+    interval-ms: 300
+  replay:
+    hours: 24
+    time-scale: 200
